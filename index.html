@@ -579,12 +579,23 @@ dialog#accountPanel{padding:20px;width:438px;background-color:#f9f8f2ee;overflow
 .impression{background:rgba(109,149,120,.11);padding:13px 15px;border-radius:15px;margin:12px 0;font-size:13px;line-height:1.7}
 .impression small{display:block;opacity:.75;margin-top:5px}
 .impression strong{display:block;margin-bottom:4px}
+#hubMenu,.wall{margin:12px 0;padding:14px;border-radius:17px;background:#e5efec;color:#193f42;line-height:1.55;font-size:14px}
+#hubMenu summary{cursor:pointer;font-weight:bold}
+#hubChoices{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+#hubMenu button,.wall button,#hubPins button{border:0;border-radius:22px;padding:8px 12px;background:#fff;color:#195565;font-size:13px;cursor:pointer}
+#hubMenu #hubToggle,.wall .post,#hubPins button{background:#195565;color:white}
+#hubPins button{position:absolute;transform:translate(-50%,-50%);padding:6px 9px;font-weight:650;font-size:12px;box-shadow:0 0 0 2px white;white-space:nowrap}
+.wall textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:82px;font-family:inherit;font-size:16px;line-height:1.5;border:1px solid #bdd4cf;background:white;color:#183e41;border-radius:12px;padding:10px;margin:9px 0}
+.wall button:disabled{opacity:.55}
+.wall small{display:block;margin:5px 0;line-height:1.55}
+.wall article{border-top:1px solid #bad2cd;margin-top:12px;padding:10px 0;overflow-wrap:anywhere;white-space:pre-wrap}
+.wall button{margin:3px 5px 3px 0}
 </style>
 <canvas aria-label="北京岩馆地图，使用索引可按名称浏览所有场馆"></canvas>
 <canvas id="pins" aria-hidden="true" style="pointer-events:none"></canvas>
 <header><small><svg viewBox="0 0 40 32" aria-hidden="true"><path d="M0 30 16 2h7L7 30zm11 0L27 2h7L18 30zm11 0 10-17 8 17z"/></svg> CITY ATLAS</small>
 <h1>CLIMB <br>BEIJING<i>.</i></h1><b>北京攀岩地图</b></header>
-<div id="north">N</div>
+<div id="hubPins"></div><div id="north">N</div>
 <footer><div id="scale"></div><div>岩点代表单馆　数字为附近馆数</div><div id="total"></div><span id="date"></span>
 </footer>
 <dialog id="feedback" aria-labelledby="feedbackTitle">
@@ -675,8 +686,11 @@ dialog#accountPanel{padding:20px;width:438px;background-color:#f9f8f2ee;overflow
 <button id="geo">◎ 使用我的当前位置</button>
 <div id="geoStatus" role="status"></div>
 <p>点击后获取一次位置。直线距离在本页计算。打开高德导航时才会向高德传递起终点。本站不保存你的定位。</p>
-<input type="search" autocomplete="off" id="placeQuery" aria-label="搜索出发地" placeholder="输入地点，例如中关村、三里屯">
+<input type="search" autocomplete="off" id="placeQuery" aria-label="搜索出发地" placeholder="输入地点，如北京南站、中关村">
 <p id="placeHelp">搜索岩馆、地址和部分北京地标。前往馆内详情可打开高德导航。</p>
+<details id="hubMenu"><summary>从火车站或机场出发</summary>
+<div id="hubChoices"></div><button id="hubToggle" aria-pressed="false">在地图显示车站和机场</button>
+<p>点站名按直线距离找馆。站点为大致位置，出行请核对站口或航站楼。</p></details>
 <div id="placeStatus" role="status"></div>
 <div id="placeHits"></div>
 </dialog>
@@ -808,13 +822,13 @@ function fit(){
  previousScale=0;targets=[]
  w=innerWidth;h=innerHeight;dpr=Math.min(devicePixelRatio||1,2)
  pins.width=canvas.width=w*dpr;pins.height=canvas.height=h*dpr;mobile=w<=850||h<=520
- const xs=gyms.map(g=>g.p[0]),ys=gyms.map(g=>g.p[1])
+ const extent=showHubs?[...gyms,...hubs]:gyms;const xs=extent.map(g=>g.p[0]),ys=extent.map(g=>g.p[1])
  const left=mobile?30:Math.min(w*.22,325),right=mobile?31:92,top=footMode?80:resetView?$("#resetMap").getBoundingClientRect().bottom+22:mobile?120:52,bottom=resetView?(h<=520?85:mobile?160:118):mobile?105:62
  const width=Math.max(100,w-left-right),height=Math.max(100,h-top-bottom)
  base=s=Math.min(width/(Math.max(...xs)-Math.min(...xs)),height/(Math.max(...ys)-Math.min(...ys)))
  ox=left+width/2-(Math.min(...xs)+Math.max(...xs))*s/2
  oy=top+height/2-(Math.min(...ys)+Math.max(...ys))*s/2
- if(departure){
+ if(departure&&!showHubs){
   const [x,y]=project([departure.lng,departure.lat])
   s=base*2.4
   ox=w/2-x*s;oy=h/2-y*s
@@ -915,6 +929,23 @@ function draw(now){
  for(const t of singles)if(t.items[0]!==selected)venueLabel(t)
  if(!overview)districts()
  const unit=s/(111.32*Math.cos(39.91*Math.PI/180)),km=[20,10,5,2,1,.5,.2,.1].find(n=>unit*n<92)||.1
+ const hubRects=[]
+ if(showHubs)for(const hub of hubs){
+  const x=ox+s*hub.p[0],y=oy+s*hub.p[1]
+  hub.pin.hidden=x<0||x>w||y<0||y>h
+  if(hub.pin.hidden)continue
+  const pad=hub.label.length*6.5+18
+  let px=Math.max(pad,Math.min(w-pad,x)),py=y
+  const collisions=(a,b)=>hubRects.some(r=>Math.abs(a-r.x)<pad+r.pad&&Math.abs(b-r.y)<36)
+  search:for(let j=0;j<10;j++)for(const dy of [j*36,-j*36])for(const dx of [0,90,-90,180,-180]){
+   const a=px+dx,b=y+dy
+   if(a>=pad&&a<=w-pad&&b>=20&&b<h-85&&!collisions(a,b)){px=a;py=b;break search}
+  }
+  hubRects.push({x:px,y:py,pad})
+  c.save();c.strokeStyle='#195565';c.lineWidth=1;c.beginPath();c.moveTo(x,y);c.lineTo(px,py);c.stroke()
+  c.fillStyle='#195565';c.beginPath();c.arc(x,y,3,0,Math.PI*2);c.fill();c.restore()
+  hub.pin.style.left=px+'px';hub.pin.style.top=py+'px'
+ }
  $('#scale').style.width=unit*km+'px';$('#scale').textContent=km>=1?km+' km':km*1000+' m'
  $('#total').textContent=visible.length+' / '+gyms.length+'　场馆记录'
 }
@@ -1150,6 +1181,7 @@ function details(g){
    source(panel,item.url)
   }
  }
+ if(typeof mountWall==='function')mountWall(add('section','','wall'),g)
  const refs=fold('资料来源')
  const note=t=>put(refs,'p',t,'muted')
  if(g.verifiedPoi)source(refs,'https://www.amap.com/place/'+g.verifiedPoi)
@@ -1936,7 +1968,30 @@ const landmarks=[
  ['三里屯太古里北区','朝阳区',116.454490,39.938193,'B000A85N3Y'],
  ['三里屯太古里南区','朝阳区',116.454338,39.934875,'B000A88EG4']
 ].map(([label,address,lng,lat,poi])=>({label,address,lng,lat,poi}))
-const places=[...landmarks,...gyms.map(g=>({label:g.mapLabel+(g.approx?' · 商场参考点':''),address:g.district+'区 · '+g.address,alias:g.alias,lng:g.lng,lat:g.lat}))]
+let showHubs=false
+const hubs=[
+ ['北京南站',116.379,39.865],['北京西站',116.322,39.895],['北京站',116.428,39.903],
+ ['北京北站',116.353,39.942],['北京朝阳站',116.507,39.95],['北京丰台站',116.305,39.849],
+ ['清河站',116.314,40.042],['首都机场',116.603,40.08],['大兴机场',116.417,39.513]
+].map(([label,lng,lat])=>({label,lng,lat,address:'交通枢纽 · 参考位置',p:project([lng,lat])}))
+function layer(on){
+ showHubs=on
+ $('#hubToggle').textContent=on?'隐藏车站和机场':'在地图显示车站和机场'
+ $('#hubToggle').setAttribute('aria-pressed',String(on))
+ $('#hubPins').replaceChildren()
+ if(on)for(const hub of hubs){
+  hub.pin=put($('#hubPins'),'button',(hub.label.endsWith('机场')?'✈ ':'')+hub.label)
+  hub.pin.onclick=()=>pickHub(hub)
+ }
+}
+function pickHub(hub){
+ layer(false)
+ const {label,lng,lat}=hub
+ choosePlace({label,lng,lat})
+}
+for(const hub of hubs)put($('#hubChoices'),'button',hub.label).onclick=()=>pickHub(hub)
+$('#hubToggle').onclick=()=>{exitNearby();dismiss();layer(!showHubs);fit()}
+const places=[...hubs,...landmarks,...gyms.map(g=>({label:g.mapLabel+(g.approx?' · 商场参考点':''),address:g.district+'区 · '+g.address,alias:g.alias,lng:g.lng,lat:g.lat}))]
 function localPlaces(value){
  const clean=t=>normalize(t).replace(/^北京市?/,'').replace(/攀岩|攀石|攀登中心/g,'')
  const q=clean(value)
@@ -2382,4 +2437,67 @@ window.onresize=()=>{
  if(selected){s=base*1.8;ox=w/2-selected.p[0]*s;oy=h/2-selected.p[1]*s;render()}
 }
 filter()
+
+const wallConfig={"api":"https://kmwvgweldpdxcdfrluaq.supabase.co/functions/v1/wall","inbox":"https://formspree.io/f/myejvqey","approved":{}}
+let wallNext=0
+function classifyNote(t){
+ return [['美食',/吃|餐|外卖|咖啡|饭/],['交通',/地铁|公交|停车|入口|出口|导航/],['攀爬',/定线|换线|抱石|先锋|顶绳|[vV]\d|仰角|动态|平衡/],['人流',/排队|人多|人少|挤|撞线/],['住宿',/酒店|民宿|住宿/],['设施',/淋浴|洗脚|更衣|储物|训练板/]].filter(x=>x[1].test(t)).map(x=>x[0])
+}
+function mountWall(box,g){
+ const api=wallConfig.api
+ put(box,'strong','岩友留言')
+ const field=put(box,'textarea','')
+ field.placeholder='第一次来这里，有什么只有爬过的人才知道？'
+ field.setAttribute('aria-label','给下一位岩友留句话')
+ field.maxLength=300
+ put(box,'small','匿名 · 300 字以内 · 审核后公开。请勿留联系方式。'+(api?'留言通过 Supabase 处理，可能由 AI 辅助审核。':'通过 Formspree 发给维护者。')+'数据可能在境外处理。')
+ const post=put(box,'button','提交留言','post')
+ const status=put(box,'small','');status.setAttribute('role','status')
+ const feed=put(box,'div','')
+ async function request(action,body='',id=''){
+  const payload=api?{gym:g.id,action,body,id,categories:classifyNote(body)}:{subject:'[岩友留言] '+g.mapLabel,gym:g.mapLabel,gymId:g.id,date:dateCN(),message:body,category:classifyNote(body).join('、')||'其他'}
+  const res=await fetch(api||wallConfig.inbox,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},credentials:'omit',redirect:'error',body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)})
+  if(!res.ok)throw Error()
+  const result=await res.json()
+  if(!result.ok)throw Error()
+  return result
+ }
+ post.onclick=async()=>{
+  const body=field.value.trim()
+  if(!body||body.length>300){status.textContent='请写下 1–300 字的留言。';return}
+  if(/https?:|www\.|@|1[3-9](?:[ -]?\d){9}|加微|微信号/i.test(body)){status.textContent='请移除链接、邮箱或联系方式。';return}
+  if(post.disabled)return
+  if(Date.now()<wallNext){status.textContent='请稍等半分钟再提交。';return}
+  post.disabled=field.readOnly=true;status.textContent='正在提交…'
+  try{
+   await request('submit',body)
+   wallNext=Date.now()+30000;field.value='';status.textContent='已送达，审核通过后会显示在这家馆。'
+  }catch{status.textContent='暂未确认送达，内容已保留，请稍后再试。'}
+  finally{post.disabled=field.readOnly=false}
+ }
+ function display(rows){
+  feed.replaceChildren()
+  for(const item of rows){
+   const row=put(feed,'article','')
+   put(row,'small',['匿名岩友',item.day,...item.tags].join(' · '))
+   put(row,'div',item.body)
+   if(api)for(const action of ['like','report']){
+    const like=action==='like',key='wall:'+action+':'+item.id
+    const b=put(row,'button',like?'♡ 有帮助 '+item.likes:'举报')
+    try{b.disabled=!!localStorage.getItem(key)}catch{}
+    b.onclick=async()=>{
+     b.disabled=true
+     try{
+      const r=await request(action,'',item.id)
+      b.textContent=like?'♥ 有帮助 '+r.likes:'已提交举报'
+      try{localStorage.setItem(key,'1')}catch{}
+     }catch{b.disabled=false;status.textContent='操作未确认，请稍后重试。'}
+    }
+   }
+  }
+ }
+ if(api)request('list').then(r=>display(r.rows)).catch(()=>put(feed,'small','留言暂时加载失败。'))
+ else display(wallConfig.approved[g.id]||[])
+}
+
 </script></html>
