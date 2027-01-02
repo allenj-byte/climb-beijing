@@ -622,11 +622,40 @@ dialog#accountPanel{padding:20px;width:438px;background-color:#f9f8f2ee;overflow
 #pickResults .pickResult:hover{box-shadow:inset 0 0 0 1px #195565}
 #pickResults strong{font-size:15px}
 #pickResults small{display:block;color:#4d635f}
+#pickBanner{position:fixed;z-index:2;top:calc(21px + env(safe-area-inset-top));left:50%;translate:-50% 0;width:min(396px,calc(100% - 28px));display:flex;align-items:center;gap:13px;text-align:left;border:1px solid white;border-radius:38px;padding:8px 13px 8px 9px;background:linear-gradient(115deg,#fff6e8,#fffefa 70%);box-shadow:0 6px 22px #3322151c,0 1px 3px #33221516;color:#26251f;transition:transform .18s}
+#pickBanner svg{width:50px;height:50px;flex:none;fill:none;transform:rotate(-6deg)}
+#pickBanner b{display:block;font-size:18px;line-height:1.3}
+#pickBanner em{display:block;font:12px/1.6 system-ui;color:#6e6359}
+#pickBanner i{margin-left:auto;border-radius:24px;background:#d63b20;color:#fff;font:600 13px/1.2 system-ui;white-space:nowrap;padding:11px 14px}
+#pickBanner:focus-visible{outline:3px solid #174b49}
+body.resetView #pickBanner,body:has(#footBar:not([hidden])) #pickBanner{display:none}
+#pickPanel{scroll-margin-top:70px}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){#pickBanner:hover{transform:translateY(-2px)}#pickBanner:hover svg{transform:rotate(5deg)}}
+@media(max-width:1050px){#pickBanner{left:56%;width:350px}}
+@media(max-width:850px){#pickBanner{left:55%;width:310px;gap:7px;padding:6px 10px 6px 6px}#pickBanner svg{width:42px;height:42px}#pickBanner b{font-size:16px}#pickBanner em{font-size:11px}#pickBanner i{font-size:12px;padding:9px 11px}}
+@media(max-width:740px){#pickBanner{left:50%;top:calc(103px + env(safe-area-inset-top));width:min(380px,calc(100% - 28px))}}
+@media(max-height:520px){#pickBanner{top:12px;left:auto;right:12px;translate:none;width:auto}#pickBanner em{display:none}}
+@media(max-width:540px) and (max-height:520px){#pickBanner span{display:none}#pickBanner{top:55px}#pickBanner svg{width:32px;height:32px}}
 </style>
 <canvas aria-label="北京岩馆地图，使用索引可按名称浏览所有场馆"></canvas>
 <canvas id="pins" aria-hidden="true" style="pointer-events:none"></canvas>
 <header><small><svg viewBox="0 0 40 32" aria-hidden="true"><path d="M0 30 16 2h7L7 30zm11 0L27 2h7L18 30zm11 0 10-17 8 17z"/></svg> CITY ATLAS</small>
-<h1>CLIMB <br>BEIJING<i>.</i></h1><b>北京攀岩地图</b></header>
+<h1>CLIMB <br>BEIJING<i>.</i></h1><b>北京攀岩地图</b></header><button id="pickBanner" type="button" aria-haspopup="dialog" aria-controls="list" aria-label="今天去哪爬？打开 AI 选馆">
+<svg viewBox="0 0 64 64" aria-hidden="true" fill="none">
+ <circle cx="32" cy="32" r="31" fill="#ffdfbd"/>
+ <path d="M17 22C6 17 7 6 16 7s14 18 3 20" fill="none" stroke="#273835" stroke-width="4"/>
+ <path d="m10 12 5 8" stroke="#fff9e9" stroke-width="3" stroke-linecap="round"/>
+ <path d="M14 28Q14 19 24 18l20-2q9 0 9 10l3 16Q56 55 38 56l-12 1Q9 57 11 42Z" fill="#ec4b2c" stroke="#282722" stroke-width="2.5"/>
+ <path d="M25 18q-2-10 7-7 4-9 11 0 7-1 7 6" fill="#fffaf0" stroke="#282722" stroke-width="2.3"/>
+ <rect x="12" y="17" width="42" height="10" rx="5" fill="#253b38" transform="rotate(-5 33 22)"/>
+ <path d="m18 40 4-1m24-2 4-1" stroke="#ffae79" stroke-width="4" stroke-linecap="round"/>
+ <path d="M26 34v4m15-5v4m-11 6q5 6 10-1" stroke="#241e1b" fill="none" stroke-width="3.4" stroke-linecap="round"/>
+ <path d="m54 5 2 5 5 2-5 2-2 5-2-5-5-2 5-2Z" fill="#ffba39" stroke="#342a22" stroke-width="1.5"/>
+</svg>
+<span><b>今天去哪爬？</b><em>告诉我你的偏好，帮你挑岩馆</em></span>
+<i>AI 选馆 ↗</i>
+</button>
+
 <div id="hubPins"></div><div id="north">N</div>
 <footer><div id="scale"></div><div>岩点代表单馆　数字为附近馆数</div><div id="total"></div><span id="date"></span>
 </footer>
@@ -857,12 +886,16 @@ function paintPins(now){
   requestAnimationFrame(time=>{animationPending=false;if(!pending)paintPins(time)})
  }
 }
+function bannerSpace(){
+ const b=$('#pickBanner')
+ return !resetView&&!footMode&&b?.id==='pickBanner'?b.getBoundingClientRect().bottom+20:0
+}
 function fit(){
  previousScale=0;targets=[]
  w=innerWidth;h=innerHeight;dpr=Math.min(devicePixelRatio||1,2)
  pins.width=canvas.width=w*dpr;pins.height=canvas.height=h*dpr;mobile=w<=850||h<=520
  const extent=showHubs?[...gyms,...hubs]:gyms;const xs=extent.map(g=>g.p[0]),ys=extent.map(g=>g.p[1])
- const left=mobile?30:Math.min(w*.22,325),right=mobile?31:92,top=footMode?80:resetView?$("#resetMap").getBoundingClientRect().bottom+22:mobile?120:52,bottom=resetView?(h<=520?85:mobile?160:118):mobile?105:62
+ const left=mobile?30:Math.min(w*.22,325),right=mobile?31:92,top=footMode?80:resetView?$("#resetMap").getBoundingClientRect().bottom+22:Math.max(mobile?120:52,bannerSpace()),bottom=resetView?(h<=520?85:mobile?160:118):mobile?105:62
  const width=Math.max(100,w-left-right),height=Math.max(100,h-top-bottom)
  base=s=Math.min(width/(Math.max(...xs)-Math.min(...xs)),height/(Math.max(...ys)-Math.min(...ys)))
  ox=left+width/2-(Math.min(...xs)+Math.max(...xs))*s/2
@@ -892,7 +925,7 @@ function draw(now){
  road(motorway,paper,width+1.35)
  road(motorway,'#77786f',width)
  c.restore()
- const occupied=[...(footMode?['#footBar']:[]),...(resetView?['#resetMap']:[]),'header','footer','#north','nav','#mapTools','#card'].filter(q=>!$(q).hidden).map(q=>{const b=$(q).getBoundingClientRect();return [b.left-3,b.top-3,b.right+3,b.bottom+3]})
+ const occupied=[...(bannerSpace()?['#pickBanner']:[]),...(footMode?['#footBar']:[]),...(resetView?['#resetMap']:[]),'header','footer','#north','nav','#mapTools','#card'].filter(q=>!$(q).hidden).map(q=>{const b=$(q).getBoundingClientRect();return [b.left-3,b.top-3,b.right+3,b.bottom+3]})
  if(departure){
   const [u,v]=project([departure.lng,departure.lat]),x=ox+s*u,y=oy+s*v
   c.save();c.beginPath();c.arc(x,y,16,0,2*Math.PI);c.fillStyle='#25648233';c.fill()
@@ -2681,6 +2714,12 @@ function recommendGyms(pool,text,intent,day,origin){
 }
 function setupPicker(){
  const panel=$('#pickPanel'),field=$('#pickInput'),results=$('#pickResults'),run=$('#pickRun')
+ $('#pickBanner').onclick=()=>{
+  shortcut('pick')
+  panel.open=true
+  field.focus({preventScroll:true})
+  panel.scrollIntoView({block:'start'})
+ }
  let version=0
  field.oninput=()=>{version++;results.replaceChildren();run.disabled=false}
  for(const text of ['小个子，想练 V3 技术线','明天从北京南站出发，想爬 T板','新手，想找氛围热情的馆']){
