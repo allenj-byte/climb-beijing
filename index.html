@@ -610,6 +610,18 @@ dialog#accountPanel{padding:20px;width:438px;background-color:#f9f8f2ee;overflow
 #cityWall article p{margin:6px 0}
 #cityWall .empty{padding:10px 0}
 #cityWall .empty button{display:block;margin:10px 0}
+#pickPanel{margin:9px 0 14px;padding:12px 14px;border-radius:16px;background:#deeee9;color:#163f3d}
+#pickPanel summary{cursor:pointer;font-size:15px;font-weight:700}
+#pickPanel summary small{float:right;font-weight:500}
+#pickPanel textarea{width:100%;box-sizing:border-box;margin:12px 0 4px;font:inherit;font-size:16px;padding:10px;background:#fff;resize:vertical}
+#pickPanel button{padding:7px 10px;font-size:13px;margin:4px 4px 4px 0}
+#pickPanel small,#pickPanel label{font-size:12px;line-height:1.6}
+#pickPanel label{display:block;margin:6px 0}
+#pickPanel #pickRun{background:#174b49;color:white;width:100%;padding:11px;font-weight:bold}
+#pickResults .pickResult{display:grid;gap:5px;text-align:left;width:100%;background:#fff;color:#173c37;line-height:1.55}
+#pickResults .pickResult:hover{box-shadow:inset 0 0 0 1px #195565}
+#pickResults strong{font-size:15px}
+#pickResults small{display:block;color:#4d635f}
 </style>
 <canvas aria-label="北京岩馆地图，使用索引可按名称浏览所有场馆"></canvas>
 <canvas id="pins" aria-hidden="true" style="pointer-events:none"></canvas>
@@ -684,6 +696,13 @@ dialog#accountPanel{padding:20px;width:438px;background-color:#f9f8f2ee;overflow
 <dialog id="list" aria-label="场馆索引" hidden><div class="panelTitle"><button class="close" aria-label="关闭索引">×</button><h2 id="indexTitle">场馆索引</h2></div>
 <section id="savedFeed" hidden aria-label="收藏动态"></section>
 <button id="reviewBtn">查看场馆资料与待核线索 ↗</button><input id="venueSearch" type="search" placeholder="搜索馆名、区域或地址" aria-label="搜索场馆">
+<details id="pickPanel">
+<summary>今天去哪爬？ <small>按偏好选馆</small></summary>
+<textarea id="pickInput" maxlength="160" rows="2" aria-label="描述攀岩偏好" placeholder="如：我爬 V3，想练脚法，不喜欢大动态"></textarea>
+<div id="pickExamples"></div>
+<label><input type="checkbox" id="pickAI" checked> 用 Dots 理解偏好（经 Supabase 发送输入文字，可能在境外处理，请勿填写私人信息）。取消后仅本机匹配。</label>
+<button id="pickRun">帮我选馆</button>
+<div id="pickResults" aria-live="polite"></div></details>
 <div id="filters"></div><div id="departure"></div><div id="originActions"><button id="changeOrigin">◎ 选择出发地</button><button id="clearOrigin" hidden>清除位置</button></div>
 <button id="savedOnly" aria-pressed="false">☆ 只看收藏</button><div id="saveWarning" role="status"></div><div id="routeFilters" aria-label="换线时间筛选"></div><p id="routeHint"></p>
 <div class="sortbar"><select id="sort" aria-label="场馆排序">
@@ -2020,14 +2039,14 @@ function localPlaces(value){
  return q?places.filter(p=>[p.label,p.address,p.alias].some(t=>t&&clean(t).includes(q))):landmarks
 }
 const radians=n=>n*Math.PI/180
-function distanceTo(g){
- if(!departure||!Number.isFinite(g.lat)||!Number.isFinite(g.lng))return Infinity
- const a=Math.sin(radians(g.lat-departure.lat)/2)**2+
-  Math.cos(radians(departure.lat))*Math.cos(radians(g.lat))*Math.sin(radians(g.lng-departure.lng)/2)**2
+function distanceTo(g,origin=departure){
+ if(!origin||!Number.isFinite(g.lat)||!Number.isFinite(g.lng))return Infinity
+ const a=Math.sin(radians(g.lat-origin.lat)/2)**2+
+  Math.cos(radians(origin.lat))*Math.cos(radians(g.lat))*Math.sin(radians(g.lng-origin.lng)/2)**2
  return 12742*Math.asin(Math.sqrt(Math.min(1,a)))
 }
-function distanceLabel(g){
- const km=distanceTo(g)
+function distanceLabel(g,origin=departure){
+ const km=distanceTo(g,origin)
  return !Number.isFinite(km)?'待定位':km===0?'出发点':km<0.1?'< 100 m':km.toFixed(1)+' km'
 }
 // Approximate WGS-84 to GCJ-02 offset, used only for browser fixes in the Beijing region.
@@ -2596,5 +2615,113 @@ if(typeof document!=='undefined'&&$('#cityBtn')){
  if(wallConfig.api)setupCity()
  else $('#cityBtn').remove()
 }
+
+const pickStyles={
+ 偏软:/偏软|很软|简单|轻松/,偏硬:/偏硬|很硬|挑战性/,入门:/新手|入门|小白|第一次|零基础/,
+ 技术:/技术|脚法|重心|转髋|勾脚|解法/,动态:/动态|协调|跳跃|dyno/i,平衡:/平衡|slab/i,力量:/力量|仰角/,
+ 短臂展:/小个子|短臂展|矮个/,社区:/社区|热情|互相鼓励|社交|搭子/
+}
+function localIntent(text){
+ const want=[],avoid=[]
+ for(const [t,re] of Object.entries(pickStyles)){
+  const i=text.search(re)
+  if(i<0)continue
+  const neg=/(不喜欢|不想|讨厌|避开|不要|害怕|不爱|不擅长|怕)[^，。 、]{0,4}$/.test(text.slice(0,i))
+  ;(neg?avoid:want).push(t)
+ }
+ return {want,avoid}
+}
+function recommendGyms(pool,text,intent,day,origin){
+ const limit=text.match(/(?:预算|不超|最多|以内|低于)\s*(\d{1,4})|([0-9]{1,4})\s*元以内/)
+ const cap=limit?Number(limit[1]||limit[2]):null
+ const grade=text.match(/v\s*([0-9])/i)?.[1]
+ const area=[...new Set(pool.map(g=>g.district))].find(x=>x&&text.includes(x))
+ const gear=[['T板',/T板|Tension\s*Board/i],['K板',/K板|Kilter\s*Board/i],['自保',/自保|自动保护/],['先锋',/先锋/],['顶绳',/顶绳/],['淋浴',/淋浴|洗澡/]].filter(([,re])=>re.test(text))
+ const boulder=/抱石|攀石/.test(text),rope=/绳攀|难度墙|顶绳|先锋|自保/.test(text)
+ const fresh=/刚换线|新线|刚换完/.test(text)
+ const labels=[area,boulder?'抱石':'',rope?'绳攀':'',...gear.map(x=>x[0]),...intent.want,...intent.avoid.map(t=>'避开'+t),grade?'V'+grade+' 记录优先':'',cap!==null?'次卡参考 ≤ ¥'+cap:'',fresh?'近7天已换线':'',origin?.label].filter(Boolean)
+ const rows=[]
+ if(!labels.length)return {labels,rows}
+ for(const g of pool){
+  if(!g.p||area&&g.district!==area||/暂停营业|停业整顿|装修中/.test(g.note||''))continue
+  const current=e=>e.start<=day&&day<=(e.end||e.start)
+  if((g.closures||[]).some(current)||g.sets.some(e=>current(e)&&/闭馆|全馆|全场/.test(e.zone)))continue
+  const exp=g.experience?.text||'',info=[exp,...venueFacilities(g),...venueTags(g),...(g.experience?.tags||[])].join(' ')
+  const why=[],missing=[]
+  let score=0
+  if(boulder&&g.type!=='抱石'&&!/抱石|攀石|V\d/i.test(info))continue
+  if(rope&&g.type!=='难度'&&!/绳攀|先锋|顶绳|自保|难度墙/.test(info))continue
+  if(boulder)why.push('抱石');if(rope)why.push('绳攀')
+  if(gear.some(([,re])=>!re.test(info)))continue
+  why.push(...gear.map(x=>x[0]))
+  if(cap!==null){const price=priceOf(g);if(!price||price>cap)continue;why.push('次卡转让参考 ¥'+price)}
+  if(fresh){
+   const e=g.sets.find(x=>x.evidence&&days(day,x.end)>=0&&days(day,x.end)<7&&x.end<=dateCN())
+   if(!e)continue
+   why.push(e.end+' 有换线完成记录')
+  }
+  if(g.sets.some(current))missing.push('当日有换线计划')
+  const fits=t=>t==='短臂展'?/(?:小个子|短臂展|矮个)[^。]{0,12}友好/.test(exp):pickStyles[t].test(exp)
+  if(intent.avoid.some(fits)||intent.want.includes('短臂展')&&/距离挑战|吃臂展|卡臂展/.test(exp))continue
+  for(const t of intent.avoid)missing.push(t+'占比未知')
+  for(const t of intent.want){
+   if(fits(t)){why.push(t);score+=3}
+   else missing.push(t+'未证实')
+  }
+  if(grade){if(exp.includes('V'+grade)){why.push('有 V'+grade+' 体验');score+=2}else missing.push('V'+grade+' 线量未知')}
+  if(origin){
+   const km=distanceTo(g,origin)
+   why.push(distanceLabel(g,origin)+' 直线');score+=4/(1+km/5)
+  }
+  if(!score&&!why.length&&!area)continue
+  if(!score&&(intent.want.length||grade)&&!why.length)continue
+  rows.push({g,why,missing,score})
+ }
+ return {labels,rows:rows.sort((a,b)=>b.score-a.score).slice(0,3)}
+}
+function setupPicker(){
+ const panel=$('#pickPanel'),field=$('#pickInput'),results=$('#pickResults'),run=$('#pickRun')
+ let version=0
+ field.oninput=()=>{version++;results.replaceChildren();run.disabled=false}
+ for(const text of ['小个子，想练 V3 技术线','明天从北京南站出发，想爬 T板','新手，想找氛围热情的馆']){
+  put($('#pickExamples'),'button',text).onclick=()=>{field.value=text;field.oninput();field.focus()}
+ }
+ run.onclick=async()=>{
+  const text=field.value.trim(),v=++version
+  if(!text){field.focus();return}
+  if(/周[一二三四五六日天末]|星期|下月|\d+月|\d+[.\/-]\d+日/.test(text)){results.textContent='目前支持今天、明天和后天，其他日期请用换线日历。';return}
+  const day=dateCN(Date.now()+(/后天/.test(text)?2:/明天/.test(text)?1:0)*86400000)
+  const place=[...hubs,...landmarks].find(p=>text.includes(p.label.replace('地铁站','')))
+  const local=localIntent(text)
+  const prompt=text.replace(/(?:\d[ -]?){7,}|[\w.+-]+@[\w.-]+/g,'').replace(place?.label.replace('地铁站','')||'','')
+  let intent=local,mode='本地匹配'
+  run.disabled=true;results.textContent='正在筛选…'
+  if(wallConfig.api&&$('#pickAI').checked&&prompt.trim()){
+   try{
+    const r=await fetch(wallConfig.api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'pick',body:prompt}),signal:AbortSignal.timeout(12000),credentials:'omit',redirect:'error'})
+    const ai=await r.json()
+    if(!ai.ok)throw Error()
+    const combine=k=>[...new Set([...local[k],...ai[k].filter(t=>Object.hasOwn(pickStyles,t)&&!local.want.includes(t)&&!local.avoid.includes(t))])]
+    intent={want:combine('want'),avoid:combine('avoid')};mode='Dots + 本地匹配'
+   }catch{mode='AI 暂不可用 · 本地匹配'}
+  }
+  if(v!==version)return
+  run.disabled=false;results.replaceChildren()
+
+  const {labels,rows}=recommendGyms(gyms,text,intent,day,place||departure)
+  put(results,'small',[mode,day,...labels].join(' · '))
+  if(!rows.length){put(results,'p',labels.length?'没有资料足够的匹配项，试试放宽条件。':'请补充区域、攀爬偏好或设施。');return}
+  for(const {g,why,missing} of rows){
+   const b=put(results,'button','','pickResult')
+   put(b,'strong',g.mapLabel+' ↗')
+   put(b,'span',why.join(' · ')||g.district)
+   if(g.experience)put(b,'span',g.experience.text)
+   if(missing.length)put(b,'small',missing.join(' · '))
+   b.onclick=()=>{if(place){setDeparture({label:place.label,lng:place.lng,lat:place.lat});filter()}locate(g)}
+  }
+  put(results,'small','全市资料匹配，仅排除已知闭馆。出发前请向场馆确认。')
+ }
+}
+if(typeof document!=='undefined'&&$('#pickPanel'))setupPicker()
 
 </script></html>
