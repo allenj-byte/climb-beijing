@@ -590,6 +590,26 @@ dialog#accountPanel{padding:20px;width:438px;background-color:#f9f8f2ee;overflow
 .wall small{display:block;margin:5px 0;line-height:1.55}
 .wall article{border-top:1px solid #bad2cd;margin-top:12px;padding:10px 0;overflow-wrap:anywhere;white-space:pre-wrap}
 .wall button{margin:3px 5px 3px 0}
+#mapTools:has(#cityBtn){grid-template-columns:repeat(9,minmax(0,1fr));width:min(650px,calc(100% - 10px))}
+#mapTools #cityBtn{color:#ac381d;background:#ffe5d7}
+.community{margin:10px 0}
+.shareTabs{display:flex;gap:4px;background:#2424210b;padding:4px;border-radius:15px}
+.shareTabs button{flex:1;font-size:13px;font-weight:600;min-height:38px;padding:4px;background:none;box-shadow:none;border:none}
+.shareTabs button[aria-pressed=true]{background:#242421;color:white}
+.community .peek{display:flex;justify-content:space-between;align-items:center;text-align:left;gap:10px;width:100%;background:#e3efea;color:#174841;margin-top:9px;padding:11px 13px;font-size:13px}
+.peek span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.community [hidden]{display:none!important}.peek b{white-space:nowrap}
+#details.sharing>:not(h2,.no,.community,.impression,.notice){display:none!important}
+#cityWall{width:min(540px,95vw);max-height:88dvh;overflow:auto;padding:20px;border:none;border-radius:24px;background:#faf9f4;color:#242421}
+#cityWall::backdrop{background:#24242150}
+#cityWall h2{font-size:24px;margin:0 0 12px}
+#cityWall .closeCity{float:right;font-size:22px;width:36px;height:36px}
+#cityWall .wall{margin:12px 0 0}
+#cityWall article:first-child{border:0;margin:0}
+#cityWall article .gymLink{font-weight:bold;text-align:left;background:none;padding:0;box-shadow:none;font-size:15px}
+#cityWall article p{margin:6px 0}
+#cityWall .empty{padding:10px 0}
+#cityWall .empty button{display:block;margin:10px 0}
 </style>
 <canvas aria-label="北京岩馆地图，使用索引可按名称浏览所有场馆"></canvas>
 <canvas id="pins" aria-hidden="true" style="pointer-events:none"></canvas>
@@ -626,7 +646,7 @@ dialog#accountPanel{padding:20px;width:438px;background-color:#f9f8f2ee;overflow
 <button id="calendarBtn" title="攀岩日历" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 5h12q3 0 3 3v10q0 3-3 3H6q-3 0-3-3V8q0-3 3-3ZM8 3v4m8-4v4M3 10h18M8 15h2m4 0h2"/></svg>日历</button>
 <button id="compareBtn" title="岩馆对比" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16l-4-4M20 17H4l4 4"/></svg>对比</button>
 <button id="favoritesBtn" title="我的收藏" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2.5 15 9l7 .8-5.2 4.9 1.4 6.8-6.2-3.4-6.2 3.4 1.4-6.8L2 9.8 9 9Z"/></svg>收藏</button>
-<button id="mineBtn" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h13q2 0 2 2v16H6a3 3 0 0 1-3-3V6q0-3 2-3ZM3 18q0-3 3-3h14M8 3v12m4-7h4"/></svg>我的</button>
+<button id="cityBtn" title="全市岩友分享" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h14v11H9l-5 4v-4H3ZM17 8h4v13l-4-3h-5M7 8h6m-6 3h3"/></svg>分享</button><button id="mineBtn" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h13q2 0 2 2v16H6a3 3 0 0 1-3-3V6q0-3 2-3ZM3 18q0-3 3-3h14M8 3v12m4-7h4"/></svg>我的</button>
 <button id="feedbackBtn"  title="提供信息 / 更新信息" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 4h10q4 0 4 4v6q0 4-4 4h-6l-6 3v-3q-2-1-2-4V8q0-4 4-4ZM8 10h8m-8 4h4"/></svg>反馈</button>
 </div>
 <section hidden id="footBar"><b>攀岩足迹</b><span id="footCount"></span><button id="footReturn">我的记录</button><button id="footExit">退出</button></section>
@@ -1053,7 +1073,7 @@ function ratingText(g){
 }
 function details(g){
  bindStar($('#saveGym'),g,true)
- const root=$('#details');root.replaceChildren()
+ const root=$('#details');root.replaceChildren();root.classList.toggle('sharing',false)
  const entries=[...gyms,...data.additions]
  $('#serial').textContent=String(entries.indexOf(g)+1).padStart(2,'0')+' / '+entries.length
  const add=(tag,text,cls)=>put(root,tag,text,cls)
@@ -1067,6 +1087,14 @@ function details(g){
   const info=resetInfo(g,routeMode)
   if(info)add('p',resetText(info)+' · '+info.e.zone,'notice')
  }
+ const community=typeof mountWall==='function'?add('section','','community'):null
+ if(g.experience){
+  const card=add('section','','impression')
+  put(card,'strong','岩友印象')
+  put(card,'div',g.experience.text)
+  put(card,'small','2027 年 1 月整理 · 体感随换线而异')
+ }
+ if(community)mountWall(community,g)
  bindCompare(add('button',''),g,true)
  const log=add('button','＋ 记一次攀岩','logVisit')
  log.onclick=()=>{dismiss();openJournal('edit',g.id)}
@@ -1084,12 +1112,6 @@ function details(g){
  }
  if(!g.p)muted('候选场馆 · 坐标及开放情况待确认，未标在地图上。')
  if(g.note)muted(g.note)
- if(g.experience){
-  const card=add('section','','impression')
-  put(card,'strong','岩友印象')
-  put(card,'div',g.experience.text)
-  put(card,'small','2027 年 1 月整理 · 体感随换线而异')
- }
  const facts=add('div','','facts')
  function fact(label,value,tag='b'){
   const row=put(facts,'div','','fact')
@@ -1181,7 +1203,7 @@ function details(g){
    source(panel,item.url)
   }
  }
- if(typeof mountWall==='function')mountWall(add('section','','wall'),g)
+
  const refs=fold('资料来源')
  const note=t=>put(refs,'p',t,'muted')
  if(g.verifiedPoi)source(refs,'https://www.amap.com/place/'+g.verifiedPoi)
@@ -2443,15 +2465,32 @@ let wallNext=0
 function classifyNote(t){
  return [['美食',/吃|餐|外卖|咖啡|饭/],['交通',/地铁|公交|停车|入口|出口|导航/],['攀爬',/定线|换线|抱石|先锋|顶绳|[vV]\d|仰角|动态|平衡/],['人流',/排队|人多|人少|挤|撞线/],['住宿',/酒店|民宿|住宿/],['设施',/淋浴|洗脚|更衣|储物|训练板/]].filter(x=>x[1].test(t)).map(x=>x[0])
 }
-function mountWall(box,g){
+function mountWall(container,g){
+ const root=$('#details'),tabs=put(container,'div','','shareTabs')
+ const home=put(tabs,'button','岩馆概览'),share=put(tabs,'button','岩友分享')
+ const resets=g.sets?.length?put(tabs,'button','换线记录'):null
+ const peek=put(container,'button','','peek'),preview=put(peek,'span','第一次来，有什么想提前知道的？')
+ put(peek,'b','＋ 写分享')
+ const box=put(container,'section','','wall')
+ function view(open){
+  root.classList.toggle('sharing',open)
+  home.setAttribute('aria-pressed',String(!open));share.setAttribute('aria-pressed',String(open))
+  box.hidden=!open;peek.hidden=open;card.scrollTop=0
+ }
+ home.onclick=()=>view(false)
+ share.onclick=()=>view(true)
+ peek.onclick=()=>{view(true);field.focus()}
+ if(resets)resets.onclick=()=>{view(false);root.querySelector('.routes')?.scrollIntoView({block:'start'})}
+ view(false)
+
  const api=wallConfig.api
- put(box,'strong','岩友留言')
+ put(box,'strong',g.experience?'这次爬下来，和岩友印象一样吗？':'给下一位岩友留句话')
  const field=put(box,'textarea','')
  field.placeholder='第一次来这里，有什么只有爬过的人才知道？'
  field.setAttribute('aria-label','给下一位岩友留句话')
  field.maxLength=300
  put(box,'small','匿名 · 300 字以内 · 审核后公开。请勿留联系方式。'+(api?'留言通过 Supabase 处理，可能由 AI 辅助审核。':'通过 Formspree 发给维护者。')+'数据可能在境外处理。')
- const post=put(box,'button','提交留言','post')
+ const post=put(box,'button','提交分享','post')
  const status=put(box,'small','');status.setAttribute('role','status')
  const feed=put(box,'div','')
  async function request(action,body='',id=''){
@@ -2477,6 +2516,10 @@ function mountWall(box,g){
  }
  function display(rows){
   feed.replaceChildren()
+  if(rows.length){
+   preview.textContent='最新分享 · '+rows[0].body
+   share.textContent='岩友分享 '+rows.length+(rows.length===100?'+':'')
+  }
   for(const item of rows){
    const row=put(feed,'article','')
    put(row,'small',['匿名岩友',item.day,...item.tags].join(' · '))
@@ -2498,6 +2541,60 @@ function mountWall(box,g){
  }
  if(api)request('list').then(r=>display(r.rows)).catch(()=>put(feed,'small','留言暂时加载失败。'))
  else display(wallConfig.approved[g.id]||[])
+}
+
+function setupCity(){
+ const panel=put(document.body,'dialog','')
+ panel.id='cityWall';panel.setAttribute('aria-label','全市岩友分享')
+ const close=put(panel,'button','×','closeCity')
+ close.setAttribute('aria-label','关闭分享');close.onclick=()=>panel.close()
+ put(panel,'h2','岩友分享')
+ const tabs=put(panel,'div','','shareTabs')
+ const feed=put(panel,'section','','wall')
+ const gymsById=new Map(gyms.map(g=>[g.id,g]))
+ const modes=['最新','热门','已收藏']
+ let mode=0,records=[],serial=0
+ const buttons=modes.map((label,i)=>{
+  const b=put(tabs,'button',label)
+  b.onclick=()=>{mode=i;display()}
+  return b
+ })
+ function display(){
+  buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(mode===i)))
+  feed.replaceChildren()
+  const rows=records.filter(x=>gymsById.has(x.gym)&&(mode!==2||saved.has(x.gym)))
+  if(mode===1)rows.sort((a,b)=>b.likes-a.likes)
+  if(!rows.length){
+   const empty=put(feed,'div',mode===2?'收藏的岩馆还没有近期分享。':'还没有公开分享。第一条可以从怎么找到入口、哪条线好玩写起。','empty')
+   put(empty,'button','选一家岩馆写分享 →','post').onclick=()=>{panel.close();openIndex()}
+   return
+  }
+  put(feed,'small','最近 100 条公开分享中筛选 · 点馆名查看岩友印象和讨论')
+  for(const item of rows){
+   const g=gymsById.get(item.gym),row=put(feed,'article','')
+   put(row,'button',g.mapLabel+' ↗','gymLink').onclick=()=>{panel.close();locate(g);$('#details .shareTabs button:nth-child(2)').click()}
+   put(row,'p',item.body)
+   put(row,'small',[item.day,...item.tags,'♡ '+item.likes].join(' · '))
+   if(g.experience)put(row,'small','岩友印象 · '+g.experience.text)
+  }
+ }
+ async function load(){
+  const id=++serial
+  records=[];buttons.forEach(b=>b.disabled=true);feed.textContent='正在读取全市分享…'
+  try{
+   const res=await fetch(wallConfig.api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'city'}),signal:AbortSignal.timeout(15000),credentials:'omit',redirect:'error'})
+   const obj=await res.json()
+   if(id!==serial)return
+   if(!res.ok||!obj.ok||!Array.isArray(obj.rows))throw Error()
+   records=obj.rows;display()
+  }catch{if(id===serial){feed.textContent='全市分享暂时无法加载。';put(feed,'button','重试').onclick=load}}
+  finally{if(id===serial)buttons.forEach(b=>b.disabled=false)}
+ }
+ $('#cityBtn').onclick=()=>{panel.showModal();panel.scrollTop=0;mode=0;load()}
+}
+if(typeof document!=='undefined'&&$('#cityBtn')){
+ if(wallConfig.api)setupCity()
+ else $('#cityBtn').remove()
 }
 
 </script></html>
